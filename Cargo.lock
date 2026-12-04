@@ -413,7 +413,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "rcii-pacman"
+name = "rpacman"
 version = "0.1.0"
 dependencies = [
  "macroquad",
