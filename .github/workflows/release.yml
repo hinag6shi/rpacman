@@ -11,20 +11,24 @@ permissions:
 
 jobs:
   build:
-    name: Build (${{ matrix.os }})
+    name: Build (${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          # Linux x86_64
+          - platform: Linux x86_64
+            os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
-            artifact: rpacman-linux-x86_64
             binary: rpacman
+            artifact: rpacman-linux-x86_64
 
-          - os: windows-latest
+          # Windows x86_64
+          - platform: Windows x86_64
+            os: windows-latest
             target: x86_64-pc-windows-msvc
-            artifact: rpacman-windows-x86_64.exe
             binary: rpacman.exe
+            artifact: rpacman-windows-x86_64.exe
 
     runs-on: ${{ matrix.os }}
 
@@ -39,6 +43,12 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev
+
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
         with:
@@ -47,29 +57,33 @@ jobs:
       - name: Build
         run: cargo build --release --locked --target ${{ matrix.target }}
 
-      - name: Prepare Linux
+      - name: Prepare Linux binary
         if: runner.os == 'Linux'
+        shell: bash
         run: |
           mkdir -p dist
-          cp target/${{ matrix.target }}/release/${{ matrix.binary }} dist/
-          chmod +x dist/${{ matrix.binary }}
+          cp "target/${{ matrix.target }}/release/${{ matrix.binary }}" \
+             "dist/${{ matrix.artifact }}"
+          chmod +x "dist/${{ matrix.artifact }}"
 
-      - name: Prepare Windows
+      - name: Prepare Windows binary
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/${{ matrix.binary }}" "dist/${{ matrix.artifact }}"
+          Copy-Item `
+            "target/${{ matrix.target }}/release/${{ matrix.binary }}" `
+            "dist/${{ matrix.artifact }}"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: dist/*
+          path: dist/${{ matrix.artifact }}
           if-no-files-found: error
 
   publish:
-    name: Attach binaries to Release
+    name: Attach binaries to GitHub Release
     needs: build
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
@@ -81,7 +95,7 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Upload binaries to GitHub Release
+      - name: Upload binaries to Release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
