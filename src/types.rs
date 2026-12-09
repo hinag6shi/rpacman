@@ -23,6 +23,33 @@ pub(crate) enum Screen {
     GameOver,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PlayMode {
+    Classic,
+    TimeAttack,
+    GhostHunt,
+}
+impl PlayMode {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Classic => "CLASSIC",
+            Self::TimeAttack => "TIME ATTACK",
+            Self::GhostHunt => "GHOST HUNT",
+        }
+    }
+    pub(crate) fn next(self, direction: i8) -> Self {
+        let index = match self {
+            Self::Classic => 0,
+            Self::TimeAttack => 1,
+            Self::GhostHunt => 2,
+        };
+        match (index as i8 + direction).rem_euclid(3) {
+            0 => Self::Classic,
+            1 => Self::TimeAttack,
+            _ => Self::GhostHunt,
+        }
+    }
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mode {
     Scatter,
     Chase,
@@ -126,4 +153,8 @@ pub(crate) struct Game {
     pub(crate) sound_muted: bool,
     pub(crate) siren_playing: bool,
     pub(crate) last_dot_sound: f32,
+    pub(crate) selected_mode: PlayMode,
+    pub(crate) play_mode: PlayMode,
+    pub(crate) time_left: f32,
+    pub(crate) hunt_captured: [bool; 4],
 }

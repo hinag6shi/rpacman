@@ -26,6 +26,14 @@ fn ghost(id: GhostId, pos: Vec2, home: bool) -> Ghost {
         leaving: false,
     }
 }
+fn ghost_index(id: GhostId) -> usize {
+    match id {
+        GhostId::Blinky => 0,
+        GhostId::Pinky => 1,
+        GhostId::Inky => 2,
+        GhostId::Clyde => 3,
+    }
+}
 
 impl Game {
     pub(crate) fn new() -> Self {
@@ -60,6 +68,10 @@ impl Game {
             sound_muted: false,
             siren_playing: false,
             last_dot_sound: 0.,
+            selected_mode: PlayMode::Classic,
+            play_mode: PlayMode::Classic,
+            time_left: 120.,
+            hunt_captured: [false; 4],
         };
         g.reset_ghosts();
         g
@@ -74,11 +86,14 @@ impl Game {
         self.mode_clock = 0.;
         self.fright_clock = 0.;
         self.fright_eaten = 0;
+        self.hunt_captured = [false; 4];
     }
     pub(crate) fn start(&mut self, assets: &Assets) {
+        self.play_mode = self.selected_mode;
         self.level = 0;
         self.score = 0;
         self.lives = 4;
+        self.time_left = 120.;
         self.high_score = read_highscore();
         self.new_level(assets);
     }
@@ -148,12 +163,26 @@ impl Game {
         if self.mode != Screen::Playing {
             return;
         }
+        if self.play_mode == PlayMode::TimeAttack {
+            self.time_left = (self.time_left - dt).max(0.);
+            if self.time_left == 0. {
+                self.finish_game(assets);
+                return;
+            }
+        }
         if self.fright_clock > 0. {
             self.fright_clock = (self.fright_clock - dt).max(0.);
             if self.fright_clock == 0. {
                 for g in &mut self.ghosts {
                     if g.mode == Mode::Frightened {
                         g.mode = Mode::Chase;
+                    }
+                }
+                if self.play_mode == PlayMode::GhostHunt {
+                    for g in &mut self.ghosts {
+                        if g.home && self.hunt_captured[ghost_index(g.id)] {
+                            g.released = false;
+                        }
                     }
                 }
                 self.play_siren(assets);
@@ -186,6 +215,15 @@ impl Game {
             self.high_score = self.score;
             save_highscore(self.score);
         }
+    }
+    fn finish_game(&mut self, assets: &Assets) {
+        self.stop_siren(assets);
+        self.update_high_score();
+        self.mode = Screen::GameOver;
+        self.records = save_record(Record {
+            score: self.score,
+            level: self.level + 1,
+        });
     }
     fn move_player(&mut self, dt: f32, assets: &Assets) {
         // Turns are buffered and applied only at cell centers. Movement is clamped
@@ -261,6 +299,16 @@ impl Game {
         ];
         self.fright_duration = DUR[self.level.min(18) as usize];
         self.fright_clock = self.fright_duration;
+        if self.play_mode == PlayMode::GhostHunt {
+            self.fright_duration = 6.;
+            self.fright_clock = self.fright_duration;
+            for ghost in &mut self.ghosts {
+                if ghost.home && self.hunt_captured[ghost_index(ghost.id)] {
+                    ghost.released = false;
+                }
+            }
+            self.hunt_captured = [false; 4];
+        }
         self.fright_eaten = 0;
         if self.fright_clock > 0. {
             for g in &mut self.ghosts {
@@ -464,7 +512,8 @@ impl Game {
             if self.ghosts[i].mode == Mode::Dead && gpos.distance(vec2(13., 19.)) < 0.7 {
                 self.ghosts[i].pos = vec2(14., 16.5);
                 self.ghosts[i].home = true;
-                self.ghosts[i].released = false;
+                self.ghosts[i].released =
+                    self.play_mode == PlayMode::GhostHunt && self.fright_clock > 0.;
                 self.ghosts[i].mode = Mode::Scatter;
             }
         }
@@ -474,9 +523,17 @@ impl Game {
             if g.pos.distance(self.player) < 0.58 {
                 if g.mode == Mode::Frightened {
                     self.fright_eaten = self.fright_eaten.saturating_add(1);
-                    self.score += 200u32
+                    if self.play_mode == PlayMode::GhostHunt {
+                        self.hunt_captured[ghost_index(g.id)] = true;
+                    }
+                    let points = 200u32
                         .checked_shl((self.fright_eaten - 1).min(3) as u32)
                         .unwrap_or(1600);
+                    self.score += if self.play_mode == PlayMode::GhostHunt {
+                        points * 2
+                    } else {
+                        points
+                    };
                     if self.fright_eaten == 4 && self.lives < 6 {
                         self.lives += 1;
                         if !self.sound_muted {
@@ -494,11 +551,7 @@ impl Game {
                         play_sound_once(&assets.death);
                     }
                     if self.lives == 0 {
-                        self.mode = Screen::GameOver;
-                        self.records = save_record(Record {
-                            score: self.score,
-                            level: self.level + 1,
-                        });
+                        self.finish_game(assets);
                     } else {
                         self.player = vec2(14., 7.5);
                         self.player_dir = Dir::Left;

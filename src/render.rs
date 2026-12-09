@@ -22,17 +22,30 @@ pub(crate) fn draw_title(g: &Game, _assets: &Assets) {
     draw_center("ARROWS / WASD TO MOVE", r.y + r.h * 0.42, 21., WHITE);
     draw_center("SPACE / ESC TO PAUSE", r.y + r.h * 0.49, 18., GRAY);
     draw_center("M TO TOGGLE SOUND", r.y + r.h * 0.55, 18., GRAY);
-    draw_center("PRESS ENTER TO START", r.y + r.h * 0.68, 24., YELLOW);
-    draw_center("L: PERSONAL RECORDS", r.y + r.h * 0.74, 16., SKYBLUE);
+    draw_center(
+        &format!("<  {}  >", g.selected_mode.label()),
+        r.y + r.h * 0.65,
+        22.,
+        YELLOW,
+    );
+    draw_center("UP / DOWN: SELECT MODE", r.y + r.h * 0.70, 15., GRAY);
+    let mode_hint = match g.selected_mode {
+        PlayMode::Classic => "CLEAR THE MAZE",
+        PlayMode::TimeAttack => "SCORE AS MUCH AS YOU CAN IN 2 MINUTES",
+        PlayMode::GhostHunt => "POWER PELLET: ALL GHOSTS, 2X POINTS",
+    };
+    draw_center(mode_hint, r.y + r.h * 0.74, 14., GRAY);
+    draw_center("ENTER: START", r.y + r.h * 0.79, 22., WHITE);
+    draw_center("L: PERSONAL RECORDS", r.y + r.h * 0.84, 16., SKYBLUE);
     draw_center(
         &format!("HIGH SCORE  {:06}", g.high_score),
-        r.y + r.h * 0.80,
+        r.y + r.h * 0.89,
         18.,
         WHITE,
     );
     draw_center(
         "BLINKY     PINKY     INKY     CLYDE",
-        r.y + r.h * 0.88,
+        r.y + r.h * 0.94,
         14.,
         SKYBLUE,
     );
@@ -136,12 +149,24 @@ pub(crate) fn draw_game(g: &Game, a: &Assets) {
 
     let header_y = r.y - 17.;
     draw_text(&format!("{:06}", g.score), r.x, header_y, 20., WHITE);
-    draw_center(
-        &format!("HIGH SCORE  {:06}", g.high_score),
-        r.y - 22.,
-        16.,
-        YELLOW,
-    );
+    match g.play_mode {
+        PlayMode::Classic => draw_center(
+            &format!("HIGH SCORE  {:06}", g.high_score),
+            r.y - 22.,
+            16.,
+            YELLOW,
+        ),
+        PlayMode::TimeAttack => {
+            let seconds = g.time_left.ceil() as u32;
+            draw_center(
+                &format!("TIME  {:02}:{:02}", seconds / 60, seconds % 60),
+                r.y - 22.,
+                16.,
+                YELLOW,
+            );
+        }
+        PlayMode::GhostHunt => draw_center("GHOST HUNT", r.y - 22., 16., PINK),
+    }
     draw_text(
         &format!("LEVEL {}", g.level + 1),
         r.x + r.w - 85.,
@@ -274,7 +299,12 @@ pub(crate) fn draw_game_over(g: &Game, a: &Assets) {
     draw_game(g, a);
     draw_overlay();
     let r = board_rect();
-    draw_center("GAME OVER", r.y + r.h * 0.48, 34., RED);
+    let title = if g.play_mode == PlayMode::TimeAttack && g.time_left == 0. {
+        "TIME UP"
+    } else {
+        "GAME OVER"
+    };
+    draw_center(title, r.y + r.h * 0.48, 34., RED);
     draw_center("ENTER: TITLE     L: RECORDS", r.y + r.h * 0.57, 18., WHITE);
 }
 

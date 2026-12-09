@@ -54,6 +54,10 @@ async fn main() {
                 if is_key_pressed(KeyCode::L) {
                     game.records = read_records();
                     game.mode = Screen::Records;
+                } else if is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W) {
+                    game.selected_mode = game.selected_mode.next(-1);
+                } else if is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S) {
+                    game.selected_mode = game.selected_mode.next(1);
                 } else if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) {
                     game.start(&assets);
                 }
